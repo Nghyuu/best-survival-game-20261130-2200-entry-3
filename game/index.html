@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frostbite Ridge — Arctic Survival</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1626;
+    font-family: "Segoe UI", Verdana, sans-serif; color: #eaf2fb; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #hud { position: fixed; top: 0; left: 0; right: 0; display: flex; gap: 14px; align-items: flex-start;
+    padding: 10px 14px; pointer-events: none; z-index: 5; }
+  .panel { background: rgba(8, 20, 36, 0.78); border: 1px solid rgba(160, 200, 240, 0.35);
+    border-radius: 10px; padding: 8px 12px; }
+  #meters { min-width: 272px; }
+  .bar-row { display: flex; align-items: center; gap: 8px; margin: 3px 0; font-size: 13px; }
+  .bar-row .lbl { width: 76px; font-weight: 700; letter-spacing: 0.5px; white-space: nowrap; }
+  .bar { flex: 1; height: 12px; background: #13273f; border-radius: 6px; overflow: hidden; }
+  .bar > div { height: 100%; border-radius: 6px; transition: width 0.2s; }
+  #healthBar { background: #e5484d; } #hungerBar { background: #f5a524; } #warmthBar { background: #38bdf8; }
+  .bar-row .val { width: 30px; text-align: right; font-variant-numeric: tabular-nums; }
+  #clock { font-size: 15px; font-weight: 700; }
+  #clock .sub { font-size: 12px; font-weight: 400; color: #a9c6e2; }
+  #inv { font-size: 13px; line-height: 1.5; }
+  #inv b { color: #ffd166; }
+  #objective { margin: 0 14px; padding: 8px 14px; font-size: 14px; font-weight: 600;
+    background: rgba(8, 20, 36, 0.78); border: 1px solid rgba(160, 200, 240, 0.35);
+    border-radius: 10px; position: fixed; top: 138px; left: 0; z-index: 5; pointer-events: none; }
+  #actions { position: fixed; right: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 8px; z-index: 5; }
+  #actions button { pointer-events: auto; background: rgba(8, 20, 36, 0.85); color: #eaf2fb;
+    border: 1px solid rgba(160, 200, 240, 0.5); border-radius: 8px; padding: 9px 14px;
+    font-size: 14px; font-weight: 600; cursor: pointer; text-align: left; min-width: 190px; }
+  #actions button:hover { background: rgba(40, 80, 130, 0.9); }
+  #actions button:disabled { opacity: 0.45; cursor: default; }
+  #log { position: fixed; left: 14px; bottom: 14px; z-index: 5; font-size: 13px; line-height: 1.5;
+    pointer-events: none; text-shadow: 0 1px 2px #000; max-width: 620px; }
+  #log div { background: rgba(8, 20, 36, 0.55); border-radius: 6px; padding: 2px 8px; margin-top: 3px; display: inline-block; }
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(4, 12, 24, 0.72); z-index: 10; }
+  .card { background: #0d1f36; border: 1px solid #4a7fb5; border-radius: 16px; padding: 28px 34px;
+    max-width: 560px; text-align: center; box-shadow: 0 12px 40px rgba(0,0,0,0.6); }
+  .card h1 { margin: 0 0 6px; font-size: 34px; letter-spacing: 1px; color: #bfe3ff; }
+  .card h2 { margin: 0 0 10px; font-size: 26px; color: #ffd166; }
+  .card p { font-size: 15px; line-height: 1.55; color: #cfe2f5; }
+  .card .keys { font-size: 13px; color: #9dbfd9; text-align: left; display: inline-block; }
+  .card button { margin-top: 16px; background: #e5484d; color: #fff; border: none; border-radius: 10px;
+    padding: 13px 30px; font-size: 17px; font-weight: 700; cursor: pointer; }
+  .card button:hover { background: #f0565b; }
+  .hidden { display: none !important; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Frostbite Ridge: arctic mountain survival game"></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+
+<div id="hud" class="hidden">
+  <div class="panel" id="meters">
+    <div class="bar-row"><span class="lbl">❤ Health</span><div class="bar"><div id="healthBar"></div></div><span class="val" id="healthVal">100</span></div>
+    <div class="bar-row"><span class="lbl">🍖 Hunger</span><div class="bar"><div id="hungerBar"></div></div><span class="val" id="hungerVal">100</span></div>
+    <div class="bar-row"><span class="lbl">🔥 Warmth</span><div class="bar"><div id="warmthBar"></div></div><span class="val" id="warmthVal">100</span></div>
+  </div>
+  <div class="panel" id="clock"><span id="dayLabel">Day 1</span> · <span id="timeLabel">08:00</span><br><span class="sub" id="phaseLabel">Morning — gather before dark</span></div>
+  <div class="panel" id="inv">🎒 <b id="invWood">0</b> wood · <b id="invBranch">0</b> branches<br>🫐 <b id="invBerry">0</b> berries · 🪓 axe ready</div>
+</div>
+<div id="objective" class="hidden">Objective: gather wood and berries before nightfall.</div>
+<div id="log"></div>
+<div id="actions" class="hidden">
+  <button id="btnEat">🍖 Eat berries (Q)</button>
+  <button id="btnGather">✋ Gather / Chop (E)</button>
+  <button id="btnFire">🔥 Build campfire (B) — 5 wood</button>
+  <button id="btnIgloo">⛺ Build snow shelter (V) — 8 wood + 4 branches</button>
+  <button id="btnSignal">🚁 Build signal fire (G) — 10 wood + 5 branches</button>
+  <button id="btnAxe">🪓 Swing axe (Space)</button>
+</div>
+
+<div id="titleScreen" class="overlay">
+  <div class="card">
+    <h1>❄ FROSTBITE RIDGE ❄</h1>
+    <p>Your plane went down on a frozen ridge. Three nights stand between you and rescue.
+       Keep your <b>health</b>, <b>hunger</b> and <b>warmth</b> above zero, build a campfire and a
+       snow shelter, and at dawn on <b>Day 4</b> light a signal fire to call the helicopter home.</p>
+    <p class="keys">
+      <b>WASD / Arrows</b> — move &nbsp;·&nbsp; <b>Click</b> — walk / gather<br>
+      <b>E</b> — gather &amp; chop &nbsp;·&nbsp; <b>Q</b> — eat berries<br>
+      <b>B</b> — campfire &nbsp;·&nbsp; <b>V</b> — snow shelter &nbsp;·&nbsp; <b>G</b> — signal fire<br>
+      <b>Space</b> — swing axe at wolves &nbsp;·&nbsp; <b>F</b> — stoke a campfire
+    </p>
+    <p style="color:#ffb4b4">⚠ Wolves stalk at dusk. Blizzards drain your warmth. Night is cold — stay near fire.</p>
+    <button id="btnStart">Start surviving</button>
+  </div>
+</div>
+
+<div id="endScreen" class="overlay hidden">
+  <div class="card">
+    <h2 id="endTitle">You survived!</h2>
+    <p id="endText"></p>
+    <button id="btnRestart">Play again</button>
+  </div>
+</div>
+
+<script src="./src/config.js"></script>
+<script src="./src/random.js"></script>
+<script src="./src/audio.js"></script>
+<script src="./src/world.js"></script>
+<script src="./src/player.js"></script>
+<script src="./src/gather.js"></script>
+<script src="./src/craft.js"></script>
+<script src="./src/threat.js"></script>
+<script src="./src/render.js"></script>
+<script src="./src/input.js"></script>
+<script src="./src/shots.js"></script>
+<script src="./src/main.js"></script>
+</body>
+</html>
